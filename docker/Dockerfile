@@ -17,8 +17,9 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM ${PYTHON_IMAGE} AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openjdk-21-jre-headless \
+    && apt-get install -y --no-install-recommends openjdk-21-jre-headless libzstd1 zlib1g \
     && rm -rf /var/lib/apt/lists/* \
+    && pip uninstall -y pip \
     && useradd --create-home --uid 10001 hmda \
     && mkdir /data && chown hmda /data
 COPY --from=build /opt/venv /opt/venv
