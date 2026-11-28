@@ -1,0 +1,60 @@
+# Allowed values and labels for coded columns. Source: FFIEC LAR data fields reference,
+# https://ffiec.cfpb.gov/documentation/publications/loan-level-datasets/lar-data-fields/
+action_taken:
+  1: Loan originated
+  2: Application approved but not accepted
+  3: Application denied
+  4: Application withdrawn by applicant
+  5: File closed for incompleteness
+  6: Purchased loan
+  7: Preapproval request denied
+  8: Preapproval request approved but not accepted
+loan_type:
+  1: Conventional
+  2: FHA insured
+  3: VA guaranteed
+  4: USDA Rural Housing Service or Farm Service Agency guaranteed
+loan_purpose:
+  1: Home purchase
+  2: Home improvement
+  31: Refinancing
+  32: Cash-out refinancing
+  4: Other purpose
+  5: Not applicable
+lien_status:
+  1: Secured by a first lien
+  2: Secured by a subordinate lien
+occupancy_type:
+  1: Principal residence
+  2: Second residence
+  3: Investment property
+derived_race:
+  American Indian or Alaska Native: American Indian or Alaska Native
+  Asian: Asian
+  Black or African American: Black or African American
+  Native Hawaiian or Other Pacific Islander: Native Hawaiian or Other Pacific Islander
+  White: White
+  2 or more minority races: 2 or more minority races
+  Joint: Joint
+  Free Form Text Only: Free Form Text Only
+  Race Not Available: Race Not Available
+derived_ethnicity:
+  Hispanic or Latino: Hispanic or Latino
+  Not Hispanic or Latino: Not Hispanic or Latino
+  Joint: Joint
+  Ethnicity Not Available: Ethnicity Not Available
+  Free Form Text Only: Free Form Text Only
+derived_sex:
+  Male: Male
+  Female: Female
+  Joint: Joint
+  Sex Not Available: Sex Not Available
+applicant_age_band:
+  "<25": Under 25
+  25-34: 25 to 34
+  35-44: 35 to 44
+  45-54: 45 to 54
+  55-64: 55 to 64
+  65-74: 65 to 74
+  ">74": Over 74
+  "8888": Not applicable

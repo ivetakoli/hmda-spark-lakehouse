@@ -1,0 +1,28 @@
+# One-off containers. Nothing here stays running.
+#   docker compose run --rm lakehouse hmda release --profile demo
+#   docker compose run --rm test
+services:
+  lakehouse:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    environment:
+      DATA_ROOT: file:///data
+    volumes:
+      - ${DATA_DIR:-hmda-data}:/data
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: test
+
+# A named volume, shared with hmda-olap-agent and hmda-agent-evals. Set DATA_DIR to a
+# host folder instead if you want the files on disk (it must be writable by uid 10001).
+volumes:
+  hmda-data:
+    name: hmda-data

@@ -1,0 +1,27 @@
+# Every source file: URL, vintage, checksum. The unit of work is one (activity_year, vintage).
+#
+# demo: generated offline in the public file layout (see ingest/sample.py). Synthetic rows.
+# full: national FFIEC files. Checksums are null until the first download; the run records
+#       them in landing/<unit>/_source.json. Copy them here so a silently replaced file
+#       fails the build.
+#
+# Every URL below this pattern answered a HEAD request on 2026-11-24 (about 10.7 GB zipped
+# for all twelve units). The older s3.amazonaws.com/cfpb-hmda-public/... paths return 403.
+#   snapshot    https://files.ffiec.cfpb.gov/static-data/snapshot/<year>/<year>_public_{lar,ts}_csv.zip               2022-2025
+#   one_year    https://files.ffiec.cfpb.gov/static-data/one-year/<year>/<year>_public_{lar,ts}_one_year_csv.zip      2022-2024
+#   three_year  https://files.ffiec.cfpb.gov/static-data/three-year/<year>/<year>_public_{lar,ts}_three_year_csv.zip  2018-2022
+profiles:
+  demo:
+    - {activity_year: 2022, vintage: snapshot, lar_url: "synthetic://lar", ts_url: "synthetic://ts"}
+    - {activity_year: 2022, vintage: one_year, lar_url: "synthetic://lar", ts_url: "synthetic://ts"}
+    - {activity_year: 2023, vintage: snapshot, lar_url: "synthetic://lar", ts_url: "synthetic://ts"}
+
+  full:
+    - activity_year: 2025
+      vintage: snapshot
+      lar_url: https://files.ffiec.cfpb.gov/static-data/snapshot/2025/2025_public_lar_csv.zip
+      ts_url: https://files.ffiec.cfpb.gov/static-data/snapshot/2025/2025_public_ts_csv.zip
+    - activity_year: 2024
+      vintage: one_year
+      lar_url: https://files.ffiec.cfpb.gov/static-data/one-year/2024/2024_public_lar_one_year_csv.zip
+      ts_url: https://files.ffiec.cfpb.gov/static-data/one-year/2024/2024_public_ts_one_year_csv.zip

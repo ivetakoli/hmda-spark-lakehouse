@@ -1,0 +1,176 @@
+# The semantic layer. The chatbot compiles SQL from these definitions and the eval
+# harness computes ground truth from them. Ambiguity is carried on purpose: every rate
+# states its numerator and denominator.
+
+caveats:
+  fair_lending: >-
+    HMDA data alone cannot determine whether a lender complies with fair lending laws.
+    Key credit factors such as credit score and full underwriting detail are missing,
+    so differences between groups are not evidence of discrimination.
+  small_cells: Groups with fewer than 30 records are suppressed.
+  loan_amount_midpoint: >-
+    Loan amounts are published as the midpoint of a $10,000 band, so sums and medians
+    are approximate.
+  cross_year: >-
+    HMDA definitions and reporting thresholds change between years, so cross-year
+    trends need care.
+  exempt_values: >-
+    Partially exempt lenders do not report this field. Their records are excluded
+    from the calculation.
+  year_grain: The data has annual grain only. Application and action dates are not published.
+  purchased_excluded: Purchased loans (action taken 6) are not applications and are excluded.
+
+# SQL functions a query may call. The chatbot's validator rejects everything else.
+functions: [count, sum, avg, min, max, median, quantile_cont, round, abs, coalesce, nullif,
+            lower, upper, cast, try_cast, case, greatest, least,
+            row_number, rank, dense_rank, lag, lead]
+
+dimensions:
+  - {name: activity_year, table: fact_application, column: activity_year,
+     description: "Calendar year of the final action on the application.",
+     caveats: [cross_year, year_grain]}
+  - {name: state_code, table: dim_geography, column: state_code, join_key: geography_key,
+     description: "Two-letter state abbreviation of the property."}
+  - {name: county_code, table: dim_geography, column: county_code, join_key: geography_key,
+     description: "Five-digit county FIPS code of the property."}
+  - {name: msa_md, table: dim_geography, column: msa_md, join_key: geography_key,
+     description: "Five-digit metropolitan statistical area or division code; 99999 outside one."}
+  - {name: lender_name, table: dim_lender, column: lender_name, join_key: lender_key,
+     description: "Lender name as filed on the transmittal sheet for that year."}
+  - {name: lei, table: dim_lender, column: lei, join_key: lender_key,
+     description: "Legal Entity Identifier of the lender."}
+  - {name: loan_type_name, table: dim_loan_product, column: loan_type_name, join_key: loan_product_key,
+     description: "Loan type: Conventional, FHA, VA or USDA."}
+  - {name: loan_purpose_name, table: dim_loan_product, column: loan_purpose_name, join_key: loan_product_key,
+     description: "Loan purpose: home purchase, home improvement, refinancing, cash-out refinancing, other."}
+  - {name: lien_status_name, table: dim_loan_product, column: lien_status_name, join_key: loan_product_key,
+     description: "First or subordinate lien."}
+  - {name: occupancy_type_name, table: dim_loan_product, column: occupancy_type_name, join_key: loan_product_key,
+     description: "Principal residence, second residence or investment property."}
+  - {name: action_taken_name, table: dim_action, column: action_taken_name, join_key: action_taken,
+     description: "Outcome of the application, for example originated, denied or withdrawn."}
+  - {name: derived_race, table: dim_applicant, column: derived_race, join_key: applicant_key,
+     description: "Race derived from applicant and co-applicant fields. Sensitive.",
+     caveats: [fair_lending, small_cells]}
+  - {name: derived_ethnicity, table: dim_applicant, column: derived_ethnicity, join_key: applicant_key,
+     description: "Ethnicity derived from applicant and co-applicant fields. Sensitive.",
+     caveats: [fair_lending, small_cells]}
+  - {name: derived_sex, table: dim_applicant, column: derived_sex, join_key: applicant_key,
+     description: "Sex derived from applicant and co-applicant fields. Sensitive.",
+     caveats: [fair_lending, small_cells]}
+  - {name: applicant_age_band, table: dim_applicant, column: applicant_age_band, join_key: applicant_key,
+     description: "Applicant age band. Sensitive.",
+     caveats: [fair_lending, small_cells]}
+
+x-all-dimensions: &all_dimensions
+  - activity_year
+  - state_code
+  - county_code
+  - msa_md
+  - lender_name
+  - lei
+  - loan_type_name
+  - loan_purpose_name
+  - lien_status_name
+  - occupancy_type_name
+  - derived_race
+  - derived_ethnicity
+  - derived_sex
+  - applicant_age_band
+
+x-fact-grain: &grain One row per application record, latest vintage for each activity year.
+
+metrics:
+  - id: applications
+    label: Applications
+    description: >-
+      Number of application records, excluding purchased loans. Counts every outcome:
+      originated, approved but not accepted, denied, withdrawn, incomplete, and both
+      preapproval outcomes.
+    sql: "COUNT(*) FILTER (WHERE action_taken <> 6)"
+    table: fact_application
+    grain: *grain
+    dimensions: [action_taken_name, *all_dimensions]
+    filters: [action_taken_name, *all_dimensions]
+    caveats: [purchased_excluded]
+
+  - id: originations
+    label: Originations
+    description: Number of loans originated (action taken 1).
+    sql: "COUNT(*) FILTER (WHERE action_taken = 1)"
+    table: fact_application
+    grain: *grain
+    dimensions: *all_dimensions
+    filters: *all_dimensions
+
+  - id: origination_rate
+    label: Origination rate
+    description: >-
+      Originated loans (action taken 1) divided by applications (every action except
+      purchased loans, 6). This is not an approval rate: approved-but-not-accepted
+      applications count in the denominator only.
+    sql: "COUNT(*) FILTER (WHERE action_taken = 1) * 1.0 / NULLIF(COUNT(*) FILTER (WHERE action_taken <> 6), 0)"
+    table: fact_application
+    grain: *grain
+    dimensions: *all_dimensions
+    filters: *all_dimensions
+    caveats: [purchased_excluded]
+
+  - id: denial_rate
+    label: Denial rate
+    description: >-
+      Denied applications (action taken 3) divided by applications that reached a
+      credit decision: originated (1), approved but not accepted (2) and denied (3).
+      Withdrawn, incomplete, purchased and preapproval records are excluded from
+      both numerator and denominator.
+    sql: "COUNT(*) FILTER (WHERE action_taken = 3) * 1.0 / NULLIF(COUNT(*) FILTER (WHERE action_taken IN (1, 2, 3)), 0)"
+    table: fact_application
+    grain: *grain
+    dimensions: *all_dimensions
+    filters: *all_dimensions
+
+  - id: median_loan_amount
+    label: Median loan amount (USD)
+    description: Median loan amount in dollars over applications, excluding purchased loans.
+    sql: "MEDIAN(loan_amount) FILTER (WHERE action_taken <> 6)"
+    table: fact_application
+    grain: *grain
+    dimensions: [action_taken_name, *all_dimensions]
+    filters: [action_taken_name, *all_dimensions]
+    caveats: [loan_amount_midpoint, purchased_excluded]
+
+  - id: median_income
+    label: Median applicant income (USD thousands)
+    description: >-
+      Median gross annual income relied on, in thousands of dollars, over applications
+      excluding purchased loans. Records with no reported income are excluded.
+    sql: "MEDIAN(income_thousands) FILTER (WHERE action_taken <> 6)"
+    table: fact_application
+    grain: *grain
+    dimensions: [action_taken_name, *all_dimensions]
+    filters: [action_taken_name, *all_dimensions]
+    caveats: [exempt_values, purchased_excluded]
+
+  - id: avg_interest_rate
+    label: Average interest rate on originated loans (percent)
+    description: >-
+      Unweighted mean interest rate, in percent, over originated loans (action taken 1)
+      that report a rate.
+    sql: "AVG(interest_rate) FILTER (WHERE action_taken = 1)"
+    table: fact_application
+    grain: *grain
+    dimensions: *all_dimensions
+    filters: *all_dimensions
+    caveats: [exempt_values]
+
+  - id: share_by_purpose
+    label: Share of originated loans by purpose
+    description: >-
+      Each loan purpose's share of originated loans (action taken 1), by count. Shares
+      sum to 1 within every combination of the other requested dimensions.
+    sql: "COUNT(*) FILTER (WHERE action_taken = 1)"
+    table: fact_application
+    grain: *grain
+    dimensions: *all_dimensions
+    filters: *all_dimensions
+    share_over: loan_purpose_name

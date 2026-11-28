@@ -1,0 +1,13 @@
+# Officially published national figures. They are rounded in the press releases, so the
+# tolerance is wide. Checked only when a build has national scope (the `full` profile).
+totals:
+  - activity_year: 2020
+    measure: records
+    value: 25600000
+    tolerance: 0.02
+    source: https://www.consumerfinance.gov/about-us/newsroom/ffiec-announces-availability-of-2020-data-on-mortgage-lending/
+  - activity_year: 2023
+    measure: applications
+    value: 10000000
+    tolerance: 0.05
+    source: https://ncua.gov/newsroom/press-release/2024/ffiec-publishes-2023-data-mortgage-lending
