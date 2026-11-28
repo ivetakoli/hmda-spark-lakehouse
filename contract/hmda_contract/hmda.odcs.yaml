@@ -1,0 +1,191 @@
+# Data contract for the HMDA gold release, in Open Data Contract Standard v3.2.0 format.
+# `classification: sensitive` is the per-column sensitivity tag the chatbot's validator reads.
+apiVersion: v3.2.0
+kind: DataContract
+id: hmda-gold
+name: HMDA gold release
+version: 0.1.0
+status: active
+domain: mortgage-lending
+description:
+  purpose: Versioned star schema over public HMDA loan-level data, activity years 2018 onward.
+  limitations: >-
+    Annual grain only. Loan amounts are band midpoints. Public rows carry no loan
+    identifier. The data cannot support fair-lending conclusions.
+  usage: Read-only analytics through the query runner.
+
+schema:
+  - name: fact_application
+    physicalType: table
+    description: One row per application record, using the latest vintage for each activity year.
+    properties:
+      - {name: activity_year, logicalType: integer, physicalType: INT, required: true,
+         description: "Calendar year of the final action."}
+      - {name: vintage, logicalType: string, physicalType: VARCHAR, required: true,
+         description: "FFIEC publication the row comes from: snapshot, one_year or three_year."}
+      - {name: lender_key, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Surrogate key to dim_lender, valid for the row's activity year."}
+      - {name: geography_key, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Surrogate key to dim_geography."}
+      - {name: loan_product_key, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Surrogate key to dim_loan_product."}
+      - {name: applicant_key, logicalType: integer, physicalType: BIGINT, required: true,
+         classification: sensitive,
+         description: "Surrogate key to dim_applicant. Sensitive: it identifies a demographic group."}
+      - name: action_taken
+        logicalType: integer
+        physicalType: INT
+        required: true
+        description: "Outcome code, 1 to 8. Key to dim_action."
+      - name: loan_amount
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Loan amount in dollars, published as the midpoint of a $10,000 band."
+        quality:
+          - {id: loan_amount_nulls, metric: nullValues, mustBeLessThan: 1, unit: percent, severity: warning}
+          - id: loan_amount_range
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE {property} NOT BETWEEN 1 AND 500000000"
+            mustBe: 0
+            severity: warning
+      - name: income_thousands
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Gross annual income relied on, in thousands of dollars. Null when not reported."
+        quality:
+          - {id: income_nulls, metric: nullValues, mustBeLessThan: 20, unit: percent, severity: warning}
+          - id: income_range
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE {property} NOT BETWEEN -10000 AND 1000000"
+            mustBe: 0
+            severity: warning
+      - name: interest_rate
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Interest rate in percent. Null when exempt or when no loan was made."
+        quality:
+          - {id: interest_rate_nulls, metric: nullValues, mustBeLessThan: 70, unit: percent, severity: warning}
+          - id: interest_rate_range
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE {property} NOT BETWEEN 0 AND 30"
+            mustBe: 0
+            severity: warning
+
+  - name: dim_lender
+    physicalType: table
+    description: >-
+      One row per lender name period (slowly changing, type 2), keyed by LEI and built
+      from the transmittal sheets.
+    properties:
+      - {name: lender_key, logicalType: integer, physicalType: BIGINT, required: true, primaryKey: true,
+         description: "Surrogate key."}
+      - {name: lei, logicalType: string, physicalType: VARCHAR, required: true,
+         description: "Legal Entity Identifier."}
+      - {name: lender_name, logicalType: string, physicalType: VARCHAR, required: true,
+         description: "Respondent name as filed for the period."}
+      - {name: valid_from_year, logicalType: integer, physicalType: INT, required: true,
+         description: "First activity year this name applies to."}
+      - {name: valid_to_year, logicalType: integer, physicalType: INT, required: true,
+         description: "Last activity year this name applies to."}
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true,
+         description: "True for the lender's most recent name."}
+
+  - name: dim_geography
+    physicalType: table
+    description: One row per state, county and metro area combination.
+    properties:
+      - {name: geography_key, logicalType: integer, physicalType: BIGINT, required: true, primaryKey: true,
+         description: "Surrogate key."}
+      - {name: state_code, logicalType: string, physicalType: VARCHAR,
+         description: "Two-letter state abbreviation. Null when not reported."}
+      - {name: county_code, logicalType: string, physicalType: VARCHAR,
+         description: "Five-digit county FIPS code. Null when not reported."}
+      - {name: msa_md, logicalType: string, physicalType: VARCHAR,
+         description: "Five-digit metropolitan area or division code; 99999 outside one."}
+
+  - name: dim_loan_product
+    physicalType: table
+    description: One row per combination of loan type, purpose, lien status and occupancy.
+    properties:
+      - {name: loan_product_key, logicalType: integer, physicalType: BIGINT, required: true, primaryKey: true,
+         description: "Surrogate key."}
+      - {name: loan_type, logicalType: integer, physicalType: INT, description: "Loan type code."}
+      - {name: loan_type_name, logicalType: string, physicalType: VARCHAR, description: "Loan type label."}
+      - {name: loan_purpose, logicalType: integer, physicalType: INT, description: "Loan purpose code."}
+      - {name: loan_purpose_name, logicalType: string, physicalType: VARCHAR, description: "Loan purpose label."}
+      - {name: lien_status, logicalType: integer, physicalType: INT, description: "Lien status code."}
+      - {name: lien_status_name, logicalType: string, physicalType: VARCHAR, description: "Lien status label."}
+      - {name: occupancy_type, logicalType: integer, physicalType: INT, description: "Occupancy type code."}
+      - {name: occupancy_type_name, logicalType: string, physicalType: VARCHAR, description: "Occupancy type label."}
+
+  - name: dim_applicant
+    physicalType: table
+    description: One row per demographic combination. Every column is sensitive.
+    properties:
+      - {name: applicant_key, logicalType: integer, physicalType: BIGINT, required: true, primaryKey: true,
+         classification: sensitive, description: "Surrogate key."}
+      - {name: derived_race, logicalType: string, physicalType: VARCHAR, classification: sensitive,
+         description: "Race derived from applicant and co-applicant fields."}
+      - {name: derived_ethnicity, logicalType: string, physicalType: VARCHAR, classification: sensitive,
+         description: "Ethnicity derived from applicant and co-applicant fields."}
+      - {name: derived_sex, logicalType: string, physicalType: VARCHAR, classification: sensitive,
+         description: "Sex derived from applicant and co-applicant fields."}
+      - {name: applicant_age_band, logicalType: string, physicalType: VARCHAR, classification: sensitive,
+         description: "Applicant age band; 8888 means not applicable."}
+
+  - name: dim_action
+    physicalType: table
+    description: The action-taken code list.
+    properties:
+      - {name: action_taken, logicalType: integer, physicalType: INT, required: true, primaryKey: true,
+         description: "Outcome code, 1 to 8."}
+      - {name: action_taken_name, logicalType: string, physicalType: VARCHAR, required: true,
+         description: "Outcome label."}
+
+  - name: agg_lender_year
+    physicalType: table
+    description: Pre-aggregated counts per lender and activity year.
+    properties:
+      - {name: activity_year, logicalType: integer, physicalType: INT, required: true, description: "Activity year."}
+      - {name: lender_key, logicalType: integer, physicalType: BIGINT, required: true, description: "Key to dim_lender."}
+      - {name: applications, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records excluding purchased loans."}
+      - {name: originations, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records with action taken 1."}
+      - {name: denials, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records with action taken 3."}
+      - {name: loan_amount_sum, logicalType: number, physicalType: DOUBLE,
+         description: "Sum of loan amounts over all records, in dollars."}
+      - {name: record_count, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "All records in the group, for small-cell checks."}
+
+  - name: agg_county_year
+    physicalType: table
+    description: Pre-aggregated counts per county and activity year.
+    properties:
+      - {name: activity_year, logicalType: integer, physicalType: INT, required: true, description: "Activity year."}
+      - {name: state_code, logicalType: string, physicalType: VARCHAR, description: "Two-letter state abbreviation."}
+      - {name: county_code, logicalType: string, physicalType: VARCHAR, description: "Five-digit county FIPS code."}
+      - {name: applications, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records excluding purchased loans."}
+      - {name: originations, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records with action taken 1."}
+      - {name: denials, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records with action taken 3."}
+      - {name: record_count, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "All records in the group, for small-cell checks."}
+
+  - name: agg_vintage_revision
+    physicalType: table
+    description: >-
+      Counts and amounts per lender, year and vintage, across every loaded vintage.
+      Quantifies how much each restatement moved the numbers.
+    properties:
+      - {name: activity_year, logicalType: integer, physicalType: INT, required: true, description: "Activity year."}
+      - {name: vintage, logicalType: string, physicalType: VARCHAR, required: true,
+         description: "snapshot, one_year or three_year."}
+      - {name: lei, logicalType: string, physicalType: VARCHAR, required: true, description: "Legal Entity Identifier."}
+      - {name: record_count, logicalType: integer, physicalType: BIGINT, required: true,
+         description: "Records filed by the lender in that vintage."}
+      - {name: loan_amount_sum, logicalType: number, physicalType: DOUBLE,
+         description: "Sum of loan amounts in that vintage, in dollars."}
